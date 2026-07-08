@@ -16,6 +16,119 @@ set.seed(3184)
 
 ```
 
+```{r validation-helpers}
+# ---------------------------------------------------------------------------
+# Validation display helpers (ADDITIVE -- used only to print table values for
+# eyeball-matching against the LaTeX tables). These functions do not modify any
+# analysis object; they print the raw data frame and a rounded/scaled copy whose
+# columns match the formatting used in the corresponding tab_*.tex table.
+#
+#   * Data tables show vote columns in MILLIONS (raw / 1e6, 2 dp) and the
+#     Trad_Mar / Trad_Mix columns as PERCENTAGES (x100).
+#   * Decomposition tables show the component columns in MILLIONS and the
+#     Variance_pct column as a PERCENTAGE (x100, 1 dp).
+#   * Pass scale = 1 for the small worked-example table (raw vote units).
+# A correct "Total" row is appended so the table's Total line can be matched too.
+# ---------------------------------------------------------------------------
+
+# Data / margin-mix tables (e.g. tab_2016_2020_data, tab_rate_only, ...)
+show_data_millions <- function(df, scale = 1e6, dp = 2) {
+  df <- as.data.frame(df)
+  cat("--- RAW values ---\n"); print(df)
+
+  disp <- data.frame(Race = as.character(df$Race), stringsAsFactors = FALSE)
+  if ("Dem"          %in% names(df)) disp$Dem          <- round(df$Dem          / scale, dp)
+  if ("Repub"        %in% names(df)) disp$Repub        <- round(df$Repub        / scale, dp)
+  if ("Total"        %in% names(df)) disp$Total        <- round(df$Total        / scale, dp)
+  if ("Gross_Margin" %in% names(df)) disp$Gross_Margin <- round(df$Gross_Margin / scale, dp)
+  if ("Trad_Mar"     %in% names(df)) disp$Trad_Mar_pct <- round(df$Trad_Mar * 100, dp)
+  if ("Trad_Mix"     %in% names(df)) disp$Trad_Mix_pct <- round(df$Trad_Mix * 100, dp)
+
+  # Correct Total row (Trad_Mar total = sum(margin)/sum(total); Trad_Mix = 100%)
+  tot <- data.frame(Race = "Total", stringsAsFactors = FALSE)
+  if ("Dem"          %in% names(df)) tot$Dem          <- round(sum(df$Dem)          / scale, dp)
+  if ("Repub"        %in% names(df)) tot$Repub        <- round(sum(df$Repub)        / scale, dp)
+  if ("Total"        %in% names(df)) tot$Total        <- round(sum(df$Total)        / scale, dp)
+  if ("Gross_Margin" %in% names(df)) tot$Gross_Margin <- round(sum(df$Gross_Margin) / scale, dp)
+  if (all(c("Gross_Margin", "Total") %in% names(df)))
+                                     tot$Trad_Mar_pct <- round(sum(df$Gross_Margin) / sum(df$Total) * 100, dp)
+  if ("Trad_Mix"     %in% names(df)) tot$Trad_Mix_pct <- 100
+  disp <- rbind(disp, tot[names(disp)])
+
+  cat("--- AS DISPLAYED IN TABLE (votes / ", format(scale, scientific = FALSE),
+      "; Trad_Mar & Trad_Mix in %) ---\n", sep = "")
+  print(disp)
+  invisible(df)
+}
+
+# Decomposition tables (e.g. tab_2016_2020_decomp, tab_concept_demo_simple, ...)
+show_decomp_millions <- function(df, scale = 1e6, dp = 2) {
+  df <- as.data.frame(df)
+  cat("--- RAW values ---\n"); print(df)
+
+  cols <- c("Rate", "Mix", "Volume", "Calc_Mar_Chng", "Var_to_Act")
+  disp <- data.frame(Race = as.character(df$Race), stringsAsFactors = FALSE)
+  for (col in cols) if (col %in% names(df)) disp[[col]] <- round(df[[col]] / scale, dp)
+  if ("Variance_pct" %in% names(df)) disp$Variance_pct <- round(df$Variance_pct * 100, 1)
+
+  tot <- data.frame(Race = "Total", stringsAsFactors = FALSE)
+  for (col in cols) if (col %in% names(df)) tot[[col]] <- round(sum(df[[col]]) / scale, dp)
+  if ("Variance_pct" %in% names(df)) tot$Variance_pct <- NA  # table's own ratio, not a column sum
+  disp <- rbind(disp, tot[names(disp)])
+
+  cat("--- AS DISPLAYED IN TABLE (votes / ", format(scale, scientific = FALSE),
+      "; Var % as percentage) ---\n", sep = "")
+  print(disp)
+  invisible(df)
+}
+
+# B/(W) rows of a DATA table = 2nd election minus 1st election.
+show_bw_data <- function(d2, d1, scale = 1e6, dp = 2) {
+  d1 <- as.data.frame(d1); d2 <- as.data.frame(d2)
+  raw <- data.frame(Race = as.character(d2$Race), stringsAsFactors = FALSE)
+  for (col in c("Dem", "Repub", "Total", "Gross_Margin", "Trad_Mar", "Trad_Mix"))
+    raw[[col]] <- d2[[col]] - d1[[col]]
+  cat("--- B/(W) = 2nd minus 1st election (RAW) ---\n"); print(raw)
+
+  disp <- data.frame(Race = raw$Race, stringsAsFactors = FALSE)
+  for (col in c("Dem", "Repub", "Total", "Gross_Margin")) disp[[col]] <- round(raw[[col]] / scale, dp)
+  disp$Trad_Mar_pct <- round(raw$Trad_Mar * 100, dp)
+  disp$Trad_Mix_pct <- round(raw$Trad_Mix * 100, dp)
+
+  tmar <- function(d) sum(d$Gross_Margin) / sum(d$Total)   # election-level margin
+  tot <- data.frame(Race = "Total",
+                    Dem          = round((sum(d2$Dem)          - sum(d1$Dem))          / scale, dp),
+                    Repub        = round((sum(d2$Repub)        - sum(d1$Repub))        / scale, dp),
+                    Total        = round((sum(d2$Total)        - sum(d1$Total))        / scale, dp),
+                    Gross_Margin = round((sum(d2$Gross_Margin) - sum(d1$Gross_Margin)) / scale, dp),
+                    Trad_Mar_pct = round((tmar(d2) - tmar(d1)) * 100, dp),
+                    Trad_Mix_pct = 0, stringsAsFactors = FALSE)
+  disp <- rbind(disp, tot[names(disp)])
+  cat("--- B/(W) AS DISPLAYED (votes / ", format(scale, scientific = FALSE),
+      "; margins in %) ---\n", sep = "")
+  print(disp)
+  invisible(raw)
+}
+
+# B/(W) rows of a DECOMP table = LDD (derivative) minus RCVD.
+show_bw_decomp <- function(ldd, rcvd, scale = 1e6, dp = 2) {
+  ldd <- as.data.frame(ldd); rcvd <- as.data.frame(rcvd)
+  cols <- c("Rate", "Mix", "Volume", "Calc_Mar_Chng")
+  raw <- data.frame(Race = as.character(ldd$Race), stringsAsFactors = FALSE)
+  for (col in cols) raw[[col]] <- ldd[[col]] - rcvd[[col]]
+  cat("--- B/(W) = LDD minus RCVD (RAW) ---\n"); print(raw)
+
+  disp <- data.frame(Race = raw$Race, stringsAsFactors = FALSE)
+  for (col in cols) disp[[col]] <- round(raw[[col]] / scale, dp)
+  tot <- data.frame(Race = "Total", stringsAsFactors = FALSE)
+  for (col in cols) tot[[col]] <- round(sum(raw[[col]]) / scale, dp)
+  disp <- rbind(disp, tot[names(disp)])
+  cat("--- B/(W) AS DISPLAYED (votes / ", format(scale, scientific = FALSE), ") ---\n", sep = "")
+  print(disp)
+  invisible(raw)
+}
+```
+
 
 ```{r}
 # Vote totals
@@ -38,7 +151,20 @@ vote_total_2024 <- vote_dem_2024 + vote_rep_2024
 # 2x2 table
 simple_2016 <- read.csv("simulated_2016_simple.csv")
 simple_2020 <- read.csv("simulated_2020_simple.csv")
+```
 
+### Values for tab_basic_data.tex
+
+```{r}
+# tab_basic_data.tex -- "Comparing Two Elections, Basic Data" (main text, Sec. 3).
+# Values are read directly from the simulated CSVs (they are inputs, not computed
+# here). Table shows votes in millions and Margin Rate / Comp. as percentages.
+cat("== 1st Election (2016) -- simple_2016 ==\n")
+show_data_millions(simple_2016)
+cat("\n== 2nd Election (2020) -- simple_2020 ==\n")
+show_data_millions(simple_2020)
+cat("\n== Comparing the Two Elections (2020 minus 2016) ==\n")
+show_bw_data(simple_2020, simple_2016)
 ```
 
 
@@ -229,6 +355,31 @@ pew_margin_2020 <- create_margin_mix_table(pew_2020_updated)
 pew_margin_2024 <- create_margin_mix_table(pew_2024_updated)
 ```
 
+### Values for tab_2016_2020_data.tex
+
+```{r}
+# tab_2016_2020_data.tex -- Pew validated-voter data, 2016 & 2020, by racial group.
+# (R rows are ordered white/black/hispanic/asian/other; match by group name.)
+cat("== 2016 (Clinton) -- pew_margin_2016 ==\n")
+show_data_millions(pew_margin_2016)
+cat("\n== 2020 (Biden) -- pew_margin_2020 ==\n")
+show_data_millions(pew_margin_2020)
+cat("\n== B/(W): Biden vs Clinton (2020 minus 2016) ==\n")
+show_bw_data(pew_margin_2020, pew_margin_2016)
+```
+
+### Values for tab_2020_2024_data.tex
+
+```{r}
+# tab_2020_2024_data.tex -- Pew validated-voter data, 2020 & 2024, by racial group.
+cat("== 2020 (Biden) -- pew_margin_2020 ==\n")
+show_data_millions(pew_margin_2020)
+cat("\n== 2024 (Harris) -- pew_margin_2024 ==\n")
+show_data_millions(pew_margin_2024)
+cat("\n== B/(W): Harris vs Biden (2024 minus 2020) ==\n")
+show_bw_data(pew_margin_2024, pew_margin_2020)
+```
+
 Simulate Data for 2020
 
 ```{r}
@@ -253,8 +404,46 @@ data_2020_rate_mix$mean_dem <- data_2020_rate_mix$mean_dem*.93
 data_2020_rate_mix$draw <- data_2020_updated$draw*.8
 data_2020_rate_mix[4,"draw"] <- sum(data_2020_updated$draw)-sum(data_2020_rate_mix[c(1:3,5),"draw"])
 margin_mix_2020_rate_mix <- create_margin_mix_table(data_2020_rate_mix)
+```
 
+These three hypothetical scenarios all use the Grimmer `margin_mix_2020` as the
+"1st Election" baseline (groups Black/Hispanic/Other/White/NA -- the NA row prints as
+"unknown"). Table values are in millions.
 
+### Values for tab_rate_only.tex
+
+```{r}
+# tab_rate_only.tex -- Hypothetical: only Dem rate changes (x0.9).
+cat("== 1st Election (2020) -- margin_mix_2020 ==\n")
+show_data_millions(margin_mix_2020)
+cat("\n== 2nd Election (2020, rate only) -- margin_mix_2020_rate_only ==\n")
+show_data_millions(margin_mix_2020_rate_only)
+cat("\n== Comparing the Two Elections ==\n")
+show_bw_data(margin_mix_2020_rate_only, margin_mix_2020)
+```
+
+### Values for tab_composition_only.tex
+
+```{r}
+# tab_composition_only.tex -- Hypothetical: only composition changes (non-white x0.44).
+cat("== 1st Election (2020) -- margin_mix_2020 ==\n")
+show_data_millions(margin_mix_2020)
+cat("\n== 2nd Election (2020, mix only) -- margin_mix_2020_mix_only ==\n")
+show_data_millions(margin_mix_2020_mix_only)
+cat("\n== Comparing the Two Elections ==\n")
+show_bw_data(margin_mix_2020_mix_only, margin_mix_2020)
+```
+
+### Values for tab_rate_composition_data.tex
+
+```{r}
+# tab_rate_composition_data.tex -- Hypothetical: both rate (x0.93) and composition (x0.8).
+cat("== 1st Election (2020) -- margin_mix_2020 ==\n")
+show_data_millions(margin_mix_2020)
+cat("\n== 2nd Election (2020, rate + mix) -- margin_mix_2020_rate_mix ==\n")
+show_data_millions(margin_mix_2020_rate_mix)
+cat("\n== Comparing the Two Elections ==\n")
+show_bw_data(margin_mix_2020_rate_mix, margin_mix_2020)
 ```
 
 
@@ -325,7 +514,73 @@ derivative_simple_sim <- derivative_analysis(simple_2016, simple_2020)
 derivative_rate_only <- derivative_analysis(margin_mix_2020, margin_mix_2020_rate_only)
 derivative_mix_only <- derivative_analysis(margin_mix_2020, margin_mix_2020_mix_only)
 derivative_rate_mix <- derivative_analysis(margin_mix_2020, margin_mix_2020_rate_mix)
+```
 
+These are the LDD ("Derivative"/"Traditional") sections of the decomposition tables.
+The RCVD sections and the B/(W) comparison rows are printed in the RCV chunk below
+(where both the LDD and RCVD objects exist together).
+
+**Sign-convention note (Var to Act / Var %).** The `Rate`, `Comp` (Mix), `Volume`, and
+`Calc Mar Chng` columns printed below match the LaTeX tables directly (sign and magnitude).
+The **`Var to Act`** and **`Var %`** columns do **not** match in sign for the appendix
+decomposition tables: `derivative_analysis()` computes `Var_to_Act = Actual - Calc`, whereas
+those tables (exported from `election_margin_mix_v3.xlsx`) display `Var to Act = Calc - Actual`
+-- i.e. the **same magnitude with the opposite sign** (and `Var %` likewise). The main-text
+`tab_worked_example_decomp.tex` table instead uses the `Actual - Calc` (R) convention and so
+matches directly. RCVD `Var to Act` is ~0 by construction (shown as "--" in the tables).
+
+### Values for tab_marble_real_data.tex (LDD / "Derivative Calculation" section)
+
+```{r}
+# tab_marble_real_data.tex is presented from TRUMP's perspective, but the R computes
+# gross margin as Dem - Repub (Clinton/Biden perspective). Below prints the Dem-view
+# object and a sign-flipped (Trump-view) copy whose signs line up with the table.
+cat("== derivative_grimmer_data -- Dem (Clinton/Biden) perspective ==\n")
+show_decomp_millions(derivative_grimmer_data)
+cat("\n== Trump-perspective view (Rate/Mix/Volume/Calc/Var negated; Var % unchanged) ==\n")
+derivative_grimmer_trump <- derivative_grimmer_data
+for (col in c("Rate","Mix","Volume","Calc_Mar_Chng","Var_to_Act"))
+  derivative_grimmer_trump[[col]] <- -derivative_grimmer_trump[[col]]
+show_decomp_millions(derivative_grimmer_trump)
+```
+
+### Values for tab_2016_2020_decomp.tex (LDD Calculation section)
+
+```{r}
+show_decomp_millions(derivative_pew_data)
+```
+
+### Values for tab_2020_2024_decomp.tex (LDD Calculation section)
+
+```{r}
+show_decomp_millions(derivative_pew_2024)
+```
+
+### Values for tab_2016_2024_decomp.tex (LDD Calculation section)
+
+```{r}
+show_decomp_millions(derivative_pew_1624)
+```
+
+### Values for tab_concept_demo_simple.tex (LDD Calculation section)
+
+```{r}
+show_decomp_millions(derivative_simple_sim)
+```
+
+### Values for tab_rate_comp_decomp.tex (LDD Calculation section)
+
+```{r}
+# tab_rate_comp_decomp.tex corresponds to the combined rate+composition scenario.
+show_decomp_millions(derivative_rate_mix)
+
+# NOTE: derivative_rate_only and derivative_mix_only are computed above but are NOT
+# tabulated among the 16 tables (only their DATA tables are shown; their standalone
+# decompositions do not appear). Printed here for completeness.
+cat("\n== derivative_rate_only (no corresponding table) ==\n")
+show_decomp_millions(derivative_rate_only)
+cat("\n== derivative_mix_only (no corresponding table) ==\n")
+show_decomp_millions(derivative_mix_only)
 ```
 
 RCV Decomposition
@@ -397,7 +652,78 @@ rcv_simple_sim <- rcv_analysis(simple_2016, simple_2020)
 rcv_rate_only <- rcv_analysis(margin_mix_2020, margin_mix_2020_rate_only)
 rcv_mix_only <- rcv_analysis(margin_mix_2020, margin_mix_2020_mix_only)
 rcv_rate_mix <- rcv_analysis(margin_mix_2020, margin_mix_2020_rate_mix)
+```
 
+These are the RCVD sections of the decomposition tables. Each block below also prints
+the table's B/(W) ("Comparing the Two Approaches") rows = LDD (derivative) minus RCVD.
+(RCVD's "Var to Act" / "Var %" are ~0 by construction and shown as "--" in the tables.)
+
+### Values for tab_2016_2020_decomp.tex (RCVD Calculation and B/(W) sections)
+
+```{r}
+cat("== RCVD Calculation -- rcv_pew_data_16v20 ==\n")
+show_decomp_millions(rcv_pew_data_16v20)
+cat("\n== B/(W) = LDD minus RCVD ==\n")
+show_bw_decomp(derivative_pew_data, rcv_pew_data_16v20)
+```
+
+### Values for tab_2020_2024_decomp.tex (RCVD Calculation and B/(W) sections)
+
+```{r}
+cat("== RCVD Calculation -- rcv_pew_data_20v24 ==\n")
+show_decomp_millions(rcv_pew_data_20v24)
+cat("\n== B/(W) = LDD minus RCVD ==\n")
+show_bw_decomp(derivative_pew_2024, rcv_pew_data_20v24)
+```
+
+### Values for tab_2016_2024_decomp.tex (RCVD Calculation and B/(W) sections)
+
+```{r}
+cat("== RCVD Calculation -- rcv_pew_data_16v24 ==\n")
+show_decomp_millions(rcv_pew_data_16v24)
+cat("\n== B/(W) = LDD minus RCVD ==\n")
+show_bw_decomp(derivative_pew_1624, rcv_pew_data_16v24)
+```
+
+### Values for tab_concept_demo_simple.tex (RCV Calculation and B/(W) sections)
+
+```{r}
+cat("== RCV Calculation -- rcv_simple_sim ==\n")
+show_decomp_millions(rcv_simple_sim)
+cat("\n== B/(W) = LDD minus RCV ==\n")
+show_bw_decomp(derivative_simple_sim, rcv_simple_sim)
+```
+
+### Values for tab_rate_comp_decomp.tex (RCVD Calculation and B/(W) sections)
+
+```{r}
+cat("== RCVD Calculation -- rcv_rate_mix ==\n")
+show_decomp_millions(rcv_rate_mix)
+cat("\n== B/(W) = LDD minus RCVD ==\n")
+show_bw_decomp(derivative_rate_mix, rcv_rate_mix)
+```
+
+### Values for tab_marble_real_data.tex (RCV Calculation and B/(W) sections)
+
+```{r}
+# Trump-perspective table again: print Dem-view rcv object, its sign-flipped copy,
+# and the B/(W) "Comparing the Two Approaches" = Derivative minus RCV in Trump view.
+cat("== rcv_grimmer_data -- Dem (Clinton/Biden) perspective ==\n")
+show_decomp_millions(rcv_grimmer_data)
+rcv_grimmer_trump <- rcv_grimmer_data
+for (col in c("Rate","Mix","Volume","Calc_Mar_Chng","Var_to_Act"))
+  rcv_grimmer_trump[[col]] <- -rcv_grimmer_trump[[col]]
+cat("\n== Trump-perspective view ==\n")
+show_decomp_millions(rcv_grimmer_trump)
+cat("\n== B/(W): Comparing the Two Approaches (Trump view; Derivative minus RCV) ==\n")
+show_bw_decomp(derivative_grimmer_trump, rcv_grimmer_trump)
+
+# NOTE: rcv_rate_only and rcv_mix_only are computed above but are not tabulated among
+# the 16 tables (printed here for completeness).
+cat("\n== rcv_rate_only (no corresponding table) ==\n")
+show_decomp_millions(rcv_rate_only)
+cat("\n== rcv_mix_only (no corresponding table) ==\n")
+show_decomp_millions(rcv_mix_only)
 ```
 
 ```{r}
@@ -452,6 +778,93 @@ rcv_analysis_alt <- function(data1, data2) {
 }
 
 rcv_simple_sim_alt <- rcv_analysis_alt(simple_2016, simple_2020)
+
+# NOTE: rcv_simple_sim_alt (alternative attribution ordering) does not correspond to
+# any of the 16 tab_*.tex tables; it is used in the text/discussion only.
+show_decomp_millions(rcv_simple_sim_alt)
+```
+
+# Reconstructed input tables (from election_margin_mix_v3.xlsx)
+
+The remaining four tables (the two-group worked example and the three-group robustness
+check) originate in the Excel workbook `election_margin_mix_v3.xlsx` (sheets
+"rate vs margin" and "Simple Expanded"), not in a primary dataset. Their raw vote
+inputs are transcribed below and pushed through the SAME `derivative_analysis()` /
+`rcv_analysis()` functions used for the real data, which reproduces both the input
+("data") tables and the decomposition tables. These objects are independent and are
+NOT added to the saved `election_analysis.rds`.
+
+```{r reconstructed-xlsx-tables}
+# Helper: build a margin/mix-format frame from raw Dem/Repub vote counts, deriving
+# Trad_Mar and Trad_Mix exactly as create_margin_mix_table would (Gross_Margin/Total,
+# Total/sum(Total)). Used only for these reconstructed input tables.
+make_margin_mix <- function(race, dem, repub) {
+  d <- data.frame(Race = race, Dem = dem, Repub = repub, stringsAsFactors = FALSE)
+  d$Total        <- d$Dem + d$Repub
+  d$Gross_Margin <- d$Dem - d$Repub
+  d$Trad_Mar     <- d$Gross_Margin / d$Total
+  d$Trad_Mix     <- d$Total / sum(d$Total)
+  d
+}
+
+# --- Worked example (two-group; RAW vote units, NOT millions) -------------------
+# Source: xlsx sheet "rate vs margin", the "As Margin" block. Cand.1 = Votes for X.
+worked_example_2016 <- make_margin_mix(c("Group A", "Group B"), c(18, 28), c(12, 42))
+worked_example_2020 <- make_margin_mix(c("Group A", "Group B"), c(18, 36), c(22, 44))
+derivative_worked   <- derivative_analysis(worked_example_2016, worked_example_2020)
+rcv_worked          <- rcv_analysis(worked_example_2016, worked_example_2020)
+
+# --- Robustness check (three-group; MILLIONS) -----------------------------------
+# Source: xlsx sheet "Simple Expanded", Black / All Others / White partition.
+robustness_2016 <- make_margin_mix(c("Black", "All Others", "White"),
+                                   c(13.25e6, 16.25e6, 39e6), c(0.90e6, 6.60e6, 53e6))
+robustness_2020 <- make_margin_mix(c("Black", "All Others", "White"),
+                                   c(15.40e6, 22.60e6, 48e6), c(1.50e6, 10.50e6, 57e6))
+derivative_robust <- derivative_analysis(robustness_2016, robustness_2020)
+rcv_robust        <- rcv_analysis(robustness_2016, robustness_2020)
+```
+
+### Values for tab_worked_example_data.tex
+
+```{r}
+# Raw vote units (scale = 1): Cand.1/Cand.2 are Votes for X/Y; margins as percentages.
+cat("== Panel A: Election 1 -- worked_example_2016 ==\n")
+show_data_millions(worked_example_2016, scale = 1)
+cat("\n== Panel B: Election 2 -- worked_example_2020 ==\n")
+show_data_millions(worked_example_2020, scale = 1)
+```
+
+### Values for tab_worked_example_decomp.tex
+
+```{r}
+# The table presents these as explicit Rate/Composition/Volume arithmetic; all pieces
+# come from the objects below (scale = 1, raw vote units).
+cat("== LDD Calculation -- derivative_worked ==\n")
+show_decomp_millions(derivative_worked, scale = 1)
+cat("\n== RCVD Calculation -- rcv_worked ==\n")
+show_decomp_millions(rcv_worked, scale = 1)
+```
+
+### Values for tab_robustness_data.tex
+
+```{r}
+cat("== 1st Election (2016) -- robustness_2016 ==\n")
+show_data_millions(robustness_2016)
+cat("\n== 2nd Election (2020) -- robustness_2020 ==\n")
+show_data_millions(robustness_2020)
+cat("\n== Comparing the Two Elections ==\n")
+show_bw_data(robustness_2020, robustness_2016)
+```
+
+### Values for tab_robustness_decomp.tex
+
+```{r}
+cat("== LDD Calculation -- derivative_robust ==\n")
+show_decomp_millions(derivative_robust)
+cat("\n== RCVD Calculation -- rcv_robust ==\n")
+show_decomp_millions(rcv_robust)
+cat("\n== B/(W): Comparing the Two Approaches (LDD minus RCVD) ==\n")
+show_bw_decomp(derivative_robust, rcv_robust)
 ```
 
 
