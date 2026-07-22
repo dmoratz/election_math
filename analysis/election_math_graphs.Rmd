@@ -272,20 +272,20 @@ data_components <- data.frame(
     derivative_simple_sim$Volume[2], rcv_simple_sim$Volume[2]
   ),
   Residual = c(
-    # Non-White (LDD has residual, RCV has 0)
+    # Non-White (LDD has residual, RCVD has 0)
     derivative_simple_sim$Var_to_Act[1], rcv_simple_sim$Var_to_Act[1],
     # White
     derivative_simple_sim$Var_to_Act[2], rcv_simple_sim$Var_to_Act[2]
   )
 )
 
-# Calculate the 'Total Change' for LDD and RCV based on components
+# Calculate the 'Total Change' for LDD and RCVD based on components
 data_components <- data_components %>%
   rowwise() %>%
   mutate(Calculated_Total = sum(Rate, Composition, Volume, Residual)) %>%
   ungroup()
 
-# Calculate total components across all demographics for LDD and RCV
+# Calculate total components across all demographics for LDD and RCVD
 total_components <- data_components %>%
   group_by(Calculation_Method) %>%
   summarise(
@@ -416,13 +416,13 @@ data_components <- data.frame(
   )
 )
 
-# Calculate the 'Total Change' for LDD and RCV based on components
+# Calculate the 'Total Change' for LDD and RCVD based on components
 data_components <- data_components %>%
   rowwise() %>%
   mutate(Calculated_Total = sum(Rate, Composition, Volume, Residual)) %>%
   ungroup()
 
-# Calculate total components across all demographics for LDD and RCV
+# Calculate total components across all demographics for LDD and RCVD
 total_components <- data_components %>%
   group_by(Calculation_Method) %>%
   summarise(
@@ -564,7 +564,7 @@ data_components <- data.frame(
     derivative_rate_mix$Volume[5], rcv_rate_mix$Volume[5]
   ),
   Residual = c(
-    # Black (LDD has residual, RCV has 0)
+    # Black (LDD has residual, RCVD has 0)
     derivative_rate_mix$Var_to_Act[1], rcv_rate_mix$Var_to_Act[1],
     # Hispanic
     derivative_rate_mix$Var_to_Act[2], rcv_rate_mix$Var_to_Act[2],
@@ -577,13 +577,13 @@ data_components <- data.frame(
   )
 )
 
-# Calculate the 'Total Change' for LDD and RCV based on components
+# Calculate the 'Total Change' for LDD and RCVD based on components
 data_components <- data_components %>%
   rowwise() %>%
   mutate(Calculated_Total = sum(Rate, Composition, Volume, Residual)) %>%
   ungroup()
 
-# Calculate total components across all demographics for LDD and RCV
+# Calculate total components across all demographics for LDD and RCVD
 total_components <- data_components %>%
   group_by(Calculation_Method) %>%
   summarise(
@@ -722,7 +722,7 @@ ggplot(data, aes(x = Demographic, y = Value, fill = Calculation_Method)) +
   ) +
   labs(
     title = "Impact of Composition on 2020 Election",
-    subtitle = "Comparing RCV vs LDD Calculation",
+    subtitle = "Comparing RCVD vs LDD Calculation",
     x = "",
     y = "Total Votes"
   ) +
@@ -791,7 +791,7 @@ data_components <- data.frame(
     derivative_grimmer$Volume[5], rcv_grimmer$Volume[5]
   ),
   Residual = c(
-    # Black (LDD has residual, RCV has 0)
+    # Black (LDD has residual, RCVD has 0)
     derivative_grimmer$Var_to_Act[1], rcv_grimmer$Var_to_Act[1],
     # Hispanic
     derivative_grimmer$Var_to_Act[2], rcv_grimmer$Var_to_Act[2],
@@ -804,13 +804,13 @@ data_components <- data.frame(
   )
 )
 
-# Calculate the 'Total Change' for LDD and RCV based on components
+# Calculate the 'Total Change' for LDD and RCVD based on components
 data_components <- data_components %>%
   rowwise() %>%
   mutate(Calculated_Total = sum(Rate, Composition, Volume, Residual)) %>%
   ungroup()
 
-# Calculate total components across all demographics for LDD and RCV
+# Calculate total components across all demographics for LDD and RCVD
 total_components <- data_components %>%
   group_by(Calculation_Method) %>%
   summarise(
@@ -1018,7 +1018,7 @@ ggsave("hispanic_votes_chart.png", width = 10, height = 6, dpi = 300)
 
 ```{r}
 # Use the Pew 2020 Data
-# Calculate the 'Total Change' for LDD and RCV based on components
+# Calculate the 'Total Change' for LDD and RCVD based on components
 data_components_2020 <- rcv_pew_16v20 %>%
   rename(Composition = Mix,
          Residual = Var_to_Act,
@@ -1029,7 +1029,7 @@ data_components_2020 <- rcv_pew_16v20 %>%
   mutate(Demographic = str_to_sentence(Demographic))
   
 
-# Calculate total components across all demographics for LDD and RCV
+# Calculate total components across all demographics for LDD and RCVD
 total_components_2020 <- data_components_2020 %>%
   summarise(
     Rate = sum(Rate),
@@ -1117,7 +1117,7 @@ ggsave("rcv_stacked_bar_chart_2020.png", width = 8, height = 7, dpi = 300)
 
 ```{r}
 # Use the Pew 2024 Data
-# Calculate the 'Total Change' for LDD and RCV based on components
+# Calculate the 'Total Change' for LDD and RCVD based on components
 data_components_2024 <- rcv_pew_20v24 %>%
   rename(Composition = Mix,
          Residual = Var_to_Act,
@@ -1128,7 +1128,7 @@ data_components_2024 <- rcv_pew_20v24 %>%
   mutate(Demographic = str_to_sentence(Demographic))
   
 
-# Calculate total components across all demographics for LDD and RCV
+# Calculate total components across all demographics for LDD and RCVD
 total_components_2024 <- data_components_2024 %>%
   summarise(
     Rate = sum(Rate),
@@ -1231,7 +1231,7 @@ print(display_clean(rcv_pew_20v24))
 
 ```{r}
 # Use the Pew 2024 Data
-# Calculate the 'Total Change' for LDD and RCV based on components
+# Calculate the 'Total Change' for LDD and RCVD based on components
 data_components_1624 <- rcv_pew_16v24 %>%
   rename(Composition = Mix,
          Residual = Var_to_Act,
@@ -1242,7 +1242,7 @@ data_components_1624 <- rcv_pew_16v24 %>%
   mutate(Demographic = str_to_sentence(Demographic))
   
 
-# Calculate total components across all demographics for LDD and RCV
+# Calculate total components across all demographics for LDD and RCVD
 total_components_1624 <- data_components_1624 %>%
   summarise(
     Rate = sum(Rate),
