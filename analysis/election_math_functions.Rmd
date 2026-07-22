@@ -355,6 +355,8 @@ pew_margin_2020 <- create_margin_mix_table(pew_2020_updated)
 pew_margin_2024 <- create_margin_mix_table(pew_2024_updated)
 ```
 
+## Value Checks
+
 ### Values for tab_2016_2020_data.tex
 
 ```{r}
@@ -447,7 +449,7 @@ show_bw_data(margin_mix_2020_rate_mix, margin_mix_2020)
 ```
 
 
-Derivative Calculation for Rate, Composition and Volume
+## Derivative Calculation for Rate, Composition and Volume
 
 ```{r}
 derivative_analysis <- function(data1, data2) {
@@ -516,6 +518,8 @@ derivative_mix_only <- derivative_analysis(margin_mix_2020, margin_mix_2020_mix_
 derivative_rate_mix <- derivative_analysis(margin_mix_2020, margin_mix_2020_rate_mix)
 ```
 
+## Value Checks
+
 These are the LDD ("Derivative"/"Traditional") sections of the decomposition tables.
 The RCVD sections and the B/(W) comparison rows are printed in the RCV chunk below
 (where both the LDD and RCVD objects exist together).
@@ -583,7 +587,7 @@ cat("\n== derivative_mix_only (no corresponding table) ==\n")
 show_decomp_millions(derivative_mix_only)
 ```
 
-RCV Decomposition
+## RCV Decomposition
 
 ```{r}
 rcv_analysis <- function(data1, data2) {
@@ -657,6 +661,8 @@ rcv_rate_mix <- rcv_analysis(margin_mix_2020, margin_mix_2020_rate_mix)
 These are the RCVD sections of the decomposition tables. Each block below also prints
 the table's B/(W) ("Comparing the Two Approaches") rows = LDD (derivative) minus RCVD.
 (RCVD's "Var to Act" / "Var %" are ~0 by construction and shown as "--" in the tables.)
+
+## Value Checks
 
 ### Values for tab_2016_2020_decomp.tex (RCVD Calculation and B/(W) sections)
 
