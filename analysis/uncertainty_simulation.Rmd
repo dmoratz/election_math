@@ -10,7 +10,7 @@ knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
 
 rm(list = ls())
 library(pacman)
-p_load(ggplot2, tidyr, stringr, knitr, scales, viridis, dplyr)
+p_load(ggplot2, here, tidyr, stringr, knitr, scales, viridis, dplyr)
 
 options(scipen = 999)
 
@@ -53,7 +53,7 @@ load_functions <- function(file, function_names) {
   invisible(loaded)
 }
 
-load_functions("election_math_functions.Rmd",
+load_functions(here::here("analysis", "election_math_functions.Rmd"),
                c("generate_vote_columns", "create_margin_mix_table",
                  "derivative_analysis", "rcv_analysis"))
 ```
@@ -85,7 +85,7 @@ colors[1] <- "#7B68EE"
 # within the group, in percentage points. They are not margins on Dem minus Rep.
 
 # Read Pew Data 2022
-pew_2022 <- read.csv("pew_2022_clean.csv")
+pew_2022 <- read.csv(here::here("analysis", "data", "clean", "pew_2022_clean.csv"))
 
 # extract 2020
 pew_2020 <- data.frame(pew_2022[7:11,c("X",
@@ -112,7 +112,7 @@ pew_2020$mean_rep <- (1/
                       )*pew_2020$unweighted_rep
 
 # Read Pew data 2024
-pew_2024 <- read.csv("pew_2024_clean.csv")
+pew_2024 <- read.csv(here::here("analysis", "data", "clean", "pew_2024_clean.csv"))
 pew_2024 <- data.frame(pew_2024[7:11,c("X",
                                 "X2024.Harris.vote..official.result.48..",
                                 "X2024.Trump.vote..official.result.50..",
@@ -529,14 +529,14 @@ kable(negative_composition, digits = 4)
 # Run A
 plot_ldd_error(results_rates_only, "Rates Drawn, Composition Fixed")
 
-ggsave("ldd_error_rates_only.png", width = 10, height = 6, dpi = 300)
+ggsave(here::here("analysis", "output", "figures", "ldd_error_rates_only.png"), width = 10, height = 6, dpi = 300)
 ```
 
 ```{r}
 # Run B
 plot_ldd_error(results_rates_shares, "Rates and Composition Drawn")
 
-ggsave("ldd_error_rates_shares.png", width = 10, height = 6, dpi = 300)
+ggsave(here::here("analysis", "output", "figures", "ldd_error_rates_shares.png"), width = 10, height = 6, dpi = 300)
 ```
 
 
@@ -553,5 +553,5 @@ data_to_write <- list(published_results = published_results,
                       draws_rates_only = draws_rates_only,
                       draws_rates_shares = draws_rates_shares)
 
-saveRDS(data_to_write, "uncertainty_simulation.rds")
+saveRDS(data_to_write, here::here("analysis", "output", "results", "uncertainty_simulation.rds"))
 ```

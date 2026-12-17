@@ -14,9 +14,14 @@ p_load(foreign, haven, ggplot2, broom, DataCombine, plm, estimatr, gsynth, resha
 
 options(scipen = 999)
 
+# RETIRED: kept for reference only. This is an older version of election_math_graphs.Rmd
+# (it uses the earlier "LDA" labels). Its figures save to their own folder so that they
+# cannot overwrite the figures used in the paper.
+dir.create(here::here("analysis", "archive", "scripts", "figures_alternative"), showWarnings = FALSE)
+
 set.seed(3184)
 
-election_analysis_data <- readRDS("election_analysis.rds")
+election_analysis_data <- readRDS(here::here("analysis", "output", "results", "election_analysis.rds"))
 derivative_grimmer <- election_analysis_data$derivative_grimmer_data
 derivative_simple_sim <- election_analysis_data$derivative_simple_sim
 derivative_rate_only <- election_analysis_data$derivative_rate_only
@@ -187,7 +192,7 @@ ggplot(
         plot.subtitle = element_text(hjust = 0.5)
     )
 
-ggsave("fo_taylor.png", width = 10, height = 6, dpi = 300)
+ggsave(here::here("analysis", "archive", "scripts", "figures_alternative", "fo_taylor.png"), width = 10, height = 6, dpi = 300)
 ```
 
 
@@ -240,7 +245,7 @@ ggplot(data, aes(x = Demographic, y = Value, fill = Calculation_Method)) +
     panel.grid.minor.y = element_blank()
   )
 
-ggsave("simple_sim_mix_chart.png", width = 10, height = 6, dpi = 300)
+ggsave(here::here("analysis", "archive", "scripts", "figures_alternative", "simple_sim_mix_chart.png"), width = 10, height = 6, dpi = 300)
 ```
 
 # Simple Sim, Full Chart
@@ -371,7 +376,7 @@ ggplot(final_data_simple, aes(x = Calculation_Method, y = Value, fill = Componen
     plot.margin = margin(r = 50)
   )
 
-ggsave("simple_sim_full_chart.png", width = 12, height = 7, dpi = 300)
+ggsave(here::here("analysis", "archive", "scripts", "figures_alternative", "simple_sim_full_chart.png"), width = 12, height = 7, dpi = 300)
 ```
 
 
@@ -502,7 +507,7 @@ ggplot(final_data_alt, aes(x = Calculation_Method, y = Value, fill = Component))
     plot.margin = margin(r = 50)
   )
 
-ggsave("simple_sim_alt_chart.png", width = 12, height = 7, dpi = 300)
+ggsave(here::here("analysis", "archive", "scripts", "figures_alternative", "simple_sim_alt_chart.png"), width = 12, height = 7, dpi = 300)
 ```
 
 # Reimagining the 2020 Election
@@ -658,7 +663,7 @@ ggplot(final_data_rate_mix, aes(x = Calculation_Method, y = Value, fill = Compon
     plot.margin = margin(r = 50)
   )
 
-ggsave("rate_mix_chart.png", width = 12, height = 7, dpi = 300)
+ggsave(here::here("analysis", "archive", "scripts", "figures_alternative", "rate_mix_chart.png"), width = 12, height = 7, dpi = 300)
 ```
 
 
@@ -730,7 +735,7 @@ ggplot(data, aes(x = Demographic, y = Value, fill = Calculation_Method)) +
     panel.grid.minor.y = element_blank()
   )
 
-ggsave("election_impact_chart.png", width = 10, height = 6, dpi = 300)
+ggsave(here::here("analysis", "archive", "scripts", "figures_alternative", "election_impact_chart.png"), width = 10, height = 6, dpi = 300)
 ```
 
 # Tracking the Residual
@@ -884,7 +889,7 @@ ggplot(final_data_full, aes(x = Calculation_Method, y = Value, fill = Component)
     plot.margin = margin(r = 50)
   )
 
-ggsave("stacked_bar_chart_decomposition.png", width = 12, height = 7, dpi = 300)
+ggsave(here::here("analysis", "archive", "scripts", "figures_alternative", "stacked_bar_chart_decomposition.png"), width = 12, height = 7, dpi = 300)
 ```
 
 # Analysis of Pew Data
@@ -998,7 +1003,7 @@ p_residual <- ggplot(residual_data, aes(x = Data_Source, y = Value, fill = Data_
 # 5. Combine the two plots
 plot_grid(p_main, p_residual, ncol = 1, rel_heights = c(0.7, 0.3), align = "v")
 
-ggsave("hispanic_votes_chart.png", width = 10, height = 6, dpi = 300)
+ggsave(here::here("analysis", "archive", "scripts", "figures_alternative", "hispanic_votes_chart.png"), width = 10, height = 6, dpi = 300)
 ```
 
 # Analysis of 2020 Pew Data
@@ -1095,7 +1100,7 @@ ggplot(final_data_2020, aes(x = Demographic, y = Value, fill = Component)) +
     plot.margin = margin(r = 50)
   )
 
-ggsave("rcv_stacked_bar_chart_2020.png", width = 8, height = 7, dpi = 300)
+ggsave(here::here("analysis", "archive", "scripts", "figures_alternative", "rcv_stacked_bar_chart_2020.png"), width = 8, height = 7, dpi = 300)
 ```
 
 
@@ -1193,7 +1198,7 @@ ggplot(final_data_2024, aes(x = Demographic, y = Value, fill = Component)) +
     plot.margin = margin(r = 50)
   )
 
-ggsave("rcv_stacked_bar_chart_2024.png", width = 8, height = 7, dpi = 300)
+ggsave(here::here("analysis", "archive", "scripts", "figures_alternative", "rcv_stacked_bar_chart_2024.png"), width = 8, height = 7, dpi = 300)
 ```
 
 
@@ -1306,5 +1311,5 @@ ggplot(final_data_1624, aes(x = Demographic, y = Value, fill = Component)) +
     plot.margin = margin(r = 50)
   )
 
-ggsave("rcv_stacked_bar_chart_1624.png", width = 8, height = 7, dpi = 300)
+ggsave(here::here("analysis", "archive", "scripts", "figures_alternative", "rcv_stacked_bar_chart_1624.png"), width = 8, height = 7, dpi = 300)
 ```

@@ -177,9 +177,9 @@ Run A ranges against those expected in the handoff, in millions:
 ## Files
 
 - `analysis/uncertainty_simulation.Rmd`: the script
-- `analysis/uncertainty_simulation.rds`: results tables and all raw draws. `results_rates_only` and `results_rates_shares` hold the tables above in votes, plus standard deviations.
-- `analysis/ldd_error_rates_only.png`: LDD error figure, run A
-- `analysis/ldd_error_rates_shares.png`: LDD error figure, run B
+- `analysis/output/results/uncertainty_simulation.rds`: results tables and all raw draws. `results_rates_only` and `results_rates_shares` hold the tables above in votes, plus standard deviations.
+- `analysis/output/figures/ldd_error_rates_only.png`: LDD error figure, run A
+- `analysis/output/figures/ldd_error_rates_shares.png`: LDD error figure, run B
 
 In both figures the dot is the published-input value, the bar is the 2.5th to 97.5th percentile range, and the Total row is the signed total. The Asian bar in run A is barely wider than its dot, so it is hard to see.
 

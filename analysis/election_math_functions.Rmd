@@ -149,8 +149,8 @@ vote_total_2024 <- vote_dem_2024 + vote_rep_2024
 # Load margin and mix tables for simulated data
 
 # 2x2 table
-simple_2016 <- read.csv("simulated_2016_simple.csv")
-simple_2020 <- read.csv("simulated_2020_simple.csv")
+simple_2016 <- read.csv(here::here("analysis", "data", "clean", "simulated_2016_simple.csv"))
+simple_2020 <- read.csv(here::here("analysis", "data", "clean", "simulated_2020_simple.csv"))
 ```
 
 ### Values for tab_basic_data.tex
@@ -205,7 +205,7 @@ data_2016$race <- factor(data_2016$race, levels = levels(addNA(data_2016$race)),
 
 ```{r}
 # Read Pew Data 2022
-pew_2022 <- read.csv("pew_2022_clean.csv")
+pew_2022 <- read.csv(here::here("analysis", "data", "clean", "pew_2022_clean.csv"))
 
 # Extract 2016
 pew_2016 <- data.frame(pew_2022[7:11,c("X", 
@@ -264,7 +264,7 @@ pew_2020$mean_rep <- (1/
 
 
 # Read Pew data 2024
-pew_2024 <- read.csv("pew_2024_clean.csv")
+pew_2024 <- read.csv(here::here("analysis", "data", "clean", "pew_2024_clean.csv"))
 pew_2024 <- data.frame(pew_2024[7:11,c("X",
                                 "X2024.Harris.vote..official.result.48..",
                                 "X2024.Trump.vote..official.result.50..",
@@ -896,6 +896,6 @@ data_to_write <- list(derivative_grimmer_data = derivative_grimmer_data,
                       rcv_mix_only = rcv_mix_only,
                       rcv_rate_mix = rcv_rate_mix)
 
-saveRDS(data_to_write, "election_analysis.rds")
+saveRDS(data_to_write, here::here("analysis", "output", "results", "election_analysis.rds"))
 ```
 
