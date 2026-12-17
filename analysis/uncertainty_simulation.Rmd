@@ -1,0 +1,557 @@
+---
+title: "uncertainty_simulation"
+author: "Donald Moratz"
+date: "2026-12-17"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+
+rm(list = ls())
+library(pacman)
+p_load(ggplot2, tidyr, stringr, knitr, scales, viridis, dplyr)
+
+options(scipen = 999)
+
+# The seed is set once, here, at the same fixed value used in the other scripts.
+# Run A and then run B draw from this single random number stream.
+set.seed(3184)
+
+```
+
+```{r load-functions}
+# ---------------------------------------------------------------------------
+# Load the existing decomposition functions from election_math_functions.Rmd.
+#
+# That script cannot be sourced directly: doing so would rerun every analysis and
+# overwrite election_analysis.rds. Instead, this reads the code in its chunks and
+# evaluates ONLY the definitions of the functions named below. Nothing is copied,
+# so any change to those functions carries through to this script.
+# ---------------------------------------------------------------------------
+load_functions <- function(file, function_names) {
+  lines <- readLines(file, warn = FALSE)
+
+  # Keep the lines that fall between the chunk fences
+  fence <- grepl("^```", lines)
+  in_chunk <- cumsum(fence) %% 2 == 1 & !fence
+  code <- parse(text = lines[in_chunk], keep.source = FALSE)
+
+  loaded <- character()
+  for (expr in code) {
+    is_definition <- is.call(expr) && identical(expr[[1]], as.name("<-")) &&
+      is.name(expr[[2]]) && is.call(expr[[3]]) &&
+      identical(expr[[3]][[1]], as.name("function"))
+    if (is_definition && as.character(expr[[2]]) %in% function_names) {
+      eval(expr, envir = globalenv())
+      loaded <- c(loaded, as.character(expr[[2]]))
+    }
+  }
+
+  # Each function must be found exactly once
+  stopifnot(identical(sort(loaded), sort(function_names)))
+  invisible(loaded)
+}
+
+load_functions("election_math_functions.Rmd",
+               c("generate_vote_columns", "create_margin_mix_table",
+                 "derivative_analysis", "rcv_analysis"))
+```
+
+```{r}
+# Vote totals
+vote_dem_2020 <- 81283501
+vote_rep_2020 <- 74223975
+vote_total_2020 <- vote_dem_2020 + vote_rep_2020
+vote_dem_2024 <- 75017613
+vote_rep_2024 <- 77302580
+vote_total_2024 <- vote_dem_2024 + vote_rep_2024
+
+# Number of draws in each run
+n_draws <- 10000
+```
+
+```{r}
+# create colors for consistent usage
+colors = viridis(6, option = "turbo")
+colors[1] <- "#7B68EE"
+```
+
+# Pew Data
+
+```{r}
+# Same files, rows and columns as election_math_functions.Rmd, plus the margin of
+# error (moe) column. Pew's margins of error are 95% margins on a candidate's SHARE
+# within the group, in percentage points. They are not margins on Dem minus Rep.
+
+# Read Pew Data 2022
+pew_2022 <- read.csv("pew_2022_clean.csv")
+
+# extract 2020
+pew_2020 <- data.frame(pew_2022[7:11,c("X",
+                                       "X2020.Biden.vote..official.result.51..",
+                                       "X2020.Trump.vote..official.result.47..",
+                                       "Group.as.a.share.of.all.2020.voters",
+                                       "X2020.Vote.choice.margin.of.error......at.95..CI.")])
+
+colnames(pew_2020) <- c("race","unweighted_dem","unweighted_rep","pr_x_turnout","moe")
+pew_2020$race <- c("white","black","hispanic","asian","other")
+
+# Convert to percentages
+pew_2020$unweighted_dem <- as.numeric(pew_2020$unweighted_dem)/100
+pew_2020$unweighted_rep <- as.numeric(pew_2020$unweighted_rep)/100
+pew_2020$pr_x_turnout <- as.numeric(pew_2020$pr_x_turnout)/100
+pew_2020$moe <- as.numeric(pew_2020$moe)
+
+# Normalize vote shares to be 1 (accounts for independent candidates)
+pew_2020$mean_dem <- (1/
+                        (pew_2020$unweighted_dem+pew_2020$unweighted_rep)
+                      )*pew_2020$unweighted_dem
+pew_2020$mean_rep <- (1/
+                        (pew_2020$unweighted_dem+pew_2020$unweighted_rep)
+                      )*pew_2020$unweighted_rep
+
+# Read Pew data 2024
+pew_2024 <- read.csv("pew_2024_clean.csv")
+pew_2024 <- data.frame(pew_2024[7:11,c("X",
+                                "X2024.Harris.vote..official.result.48..",
+                                "X2024.Trump.vote..official.result.50..",
+                                "Group.as.a.share.of.all.2024.voters",
+                                "X2024.Vote.choice.margin.of.error......at.95..CI.")])
+
+colnames(pew_2024) <- c("race","unweighted_dem","unweighted_rep","pr_x_turnout","moe")
+pew_2024$race <- c("white","black","hispanic","asian","other")
+
+# Convert to percentages
+pew_2024$unweighted_dem <- as.numeric(pew_2024$unweighted_dem)/100
+pew_2024$unweighted_rep <- as.numeric(pew_2024$unweighted_rep)/100
+pew_2024$pr_x_turnout <- as.numeric(pew_2024$pr_x_turnout)/100
+pew_2024$moe <- as.numeric(pew_2024$moe)
+
+# Normalize vote shares to be 1 (accounts for independent candidates)
+pew_2024$mean_dem <- (1/
+                        (pew_2024$unweighted_dem+pew_2024$unweighted_rep)
+                      )*pew_2024$unweighted_dem
+pew_2024$mean_rep <- (1/
+                        (pew_2024$unweighted_dem+pew_2024$unweighted_rep)
+                      )*pew_2024$unweighted_rep
+```
+
+## Value Checks
+
+```{r}
+# The margins of error must match Pew's published values
+# (order: white, black, hispanic, asian, other)
+stopifnot(all.equal(pew_2020$moe, c(1.8, 5.7, 6.0, 10.8, 10.1)),
+          all.equal(pew_2024$moe, c(1.7, 5.0, 5.3, 7.5, 8.1)))
+```
+
+
+# Functions
+
+Effective sample sizes
+
+```{r}
+# Back out the sample size implied by each margin of error. Pew's margins are for
+# a share at 0.5, where the variance p*(1-p) is at its maximum of 0.25.
+calc_n_eff <- function(moe) {
+  0.25 / (moe / 100 / 1.96)^2
+}
+
+# Apply to Pew Data
+pew_2020$n_eff <- calc_n_eff(pew_2020$moe)
+pew_2024$n_eff <- calc_n_eff(pew_2024$moe)
+```
+
+Draws for rates and shares
+
+```{r}
+# Draw each group's two-party Democratic share and return the two-party margin.
+#
+# VARIANCE: this uses 0.25 / n_eff, NOT p0*(1-p0) / n_eff. The sample sizes were
+# backed out at 0.25, so this reproduces Pew's published margins of error exactly.
+# Using p0*(1-p0) would shrink them for lopsided groups (Black voters especially).
+# Draws are not truncated; any beyond a 100-point margin are counted below.
+draw_rates <- function(data) {
+  p <- rnorm(nrow(data), mean = data$mean_dem, sd = sqrt(0.25 / data$n_eff))
+  2 * p - 1
+}
+
+# Draw group counts and convert to shares. These sum to one by construction.
+draw_shares <- function(data) {
+  published_shares <- data$pr_x_turnout / sum(data$pr_x_turnout)
+  counts <- rmultinom(1, round(sum(data$n_eff)), published_shares)[, 1]
+  counts / sum(counts)
+}
+
+# Adjust the drawn margins so the national two-party margin equals its value at the
+# published inputs. Groups with more sampling variance absorb more of the adjustment.
+hold_national_margin <- function(m, c, data) {
+  published_shares <- data$pr_x_turnout / sum(data$pr_x_turnout)
+  M <- sum(published_shares * (2 * data$mean_dem - 1))
+
+  # Variance of each group's margin draw: 4 times the variance of the share draw
+  s2 <- 4 * 0.25 / data$n_eff
+
+  m_adj <- m - (c * s2 / sum(c^2 * s2)) * (sum(c * m) - M)
+
+  # The national margin must hold on every draw
+  stopifnot(abs(sum(c * m_adj) - M) < 1e-12)
+  m_adj
+}
+```
+
+Decompose one set of inputs
+
+```{r}
+# Pass a set of margins (m) and shares (c) for each year through the EXISTING
+# pipeline and decomposition functions. Volume is fixed at the actual vote totals.
+#
+# SIGN: derivative_analysis() computes Var_to_Act = Actual - Calc. The paper's
+# decomposition tables show Calc - Actual, so the sign is flipped here to match them.
+decompose_inputs <- function(m_2020, c_2020, m_2024, c_2024) {
+  build_margin_mix <- function(data, m, c, vote_total) {
+    data$mean_dem <- (1 + m) / 2
+    data$mean_rep <- 1 - data$mean_dem
+    data$pr_x_turnout <- c
+    create_margin_mix_table(generate_vote_columns(data, vote_total))
+  }
+
+  margin_2020 <- build_margin_mix(pew_2020, m_2020, c_2020, vote_total_2020)
+  margin_2024 <- build_margin_mix(pew_2024, m_2024, c_2024, vote_total_2024)
+
+  rcv <- rcv_analysis(margin_2020, margin_2024)
+  ldd <- derivative_analysis(margin_2020, margin_2024)
+
+  data.frame(Race = rcv$Race,
+             Rate = rcv$Rate,
+             Mix = rcv$Mix,
+             Volume = rcv$Volume,
+             LDD_Error = -ldd$Var_to_Act)
+}
+```
+
+Run the simulation
+
+```{r}
+# Run A: vary_shares = FALSE (rates drawn, shares held at published values)
+# Run B: vary_shares = TRUE  (rates and shares drawn)
+run_simulation <- function(n_draws, vary_shares) {
+  draws <- vector("list", n_draws)
+
+  for (i in seq_len(n_draws)) {
+    c_2020 <- pew_2020$pr_x_turnout / sum(pew_2020$pr_x_turnout)
+    c_2024 <- pew_2024$pr_x_turnout / sum(pew_2024$pr_x_turnout)
+    if (vary_shares) {
+      c_2020 <- draw_shares(pew_2020)
+      c_2024 <- draw_shares(pew_2024)
+    }
+
+    m_2020 <- hold_national_margin(draw_rates(pew_2020), c_2020, pew_2020)
+    m_2024 <- hold_national_margin(draw_rates(pew_2024), c_2024, pew_2024)
+
+    # Keep the inputs beside the results so every draw can be traced
+    draws[[i]] <- cbind(draw = i,
+                        decompose_inputs(m_2020, c_2020, m_2024, c_2024),
+                        margin_2020 = m_2020, share_2020 = c_2020,
+                        margin_2024 = m_2024, share_2024 = c_2024)
+  }
+
+  bind_rows(draws)
+}
+```
+
+Summarize the draws
+
+```{r}
+# Add the Total rows to a set of results. The LDD error is totaled two ways:
+#   Total            = signed total, the sum of the group errors
+#   Total (absolute) = the sum of the absolute values of the group errors
+# The absolute total applies only to the LDD error.
+add_totals <- function(df) {
+  totals <- df %>%
+    group_by(draw) %>%
+    summarise(across(c(Rate, Mix, Volume, LDD_Error), sum)) %>%
+    mutate(Race = "Total")
+
+  totals_absolute <- df %>%
+    group_by(draw) %>%
+    summarise(LDD_Error = sum(abs(LDD_Error))) %>%
+    mutate(Race = "Total (absolute)")
+
+  bind_rows(df, totals, totals_absolute) %>%
+    select(draw, Race, Rate, Mix, Volume, LDD_Error)
+}
+
+# One row per group and component: value at published inputs, mean, 2.5th and 97.5th
+summarize_draws <- function(draws, published) {
+  to_long <- function(df) {
+    add_totals(df) %>%
+      pivot_longer(cols = c(Rate, Mix, Volume, LDD_Error),
+                   names_to = "Component", values_to = "Value") %>%
+      filter(!is.na(Value))
+  }
+
+  published_long <- to_long(cbind(draw = 0, published)) %>%
+    select(Race, Component, Published = Value)
+
+  to_long(draws) %>%
+    group_by(Race, Component) %>%
+    summarise(Mean = mean(Value),
+              SD = sd(Value),
+              Lower = unname(quantile(Value, 0.025)),
+              Upper = unname(quantile(Value, 0.975)),
+              .groups = "drop") %>%
+    left_join(published_long, by = c("Race", "Component")) %>%
+    # Order the rows as in the paper's decomposition tables
+    mutate(Race = factor(str_to_sentence(Race),
+                         levels = c("Black", "Hispanic", "Asian", "Other", "White",
+                                    "Total", "Total (absolute)")),
+           Component = factor(Component,
+                              levels = c("Rate", "Mix", "Volume", "LDD_Error"),
+                              labels = c("RCVD Rate", "RCVD Composition",
+                                         "RCVD Volume", "LDD Error"))) %>%
+    arrange(Component, Race) %>%
+    select(Component, Race, Published, Mean, Lower, Upper, SD)
+}
+
+# Print the results in millions of votes, one table per component
+show_results_millions <- function(results, scale = 1e6, dp = 2) {
+  for (component in levels(results$Component)) {
+    disp <- results %>%
+      filter(Component == component) %>%
+      transmute(Race,
+                Published = Published / scale, Mean = Mean / scale,
+                Lower = Lower / scale, Upper = Upper / scale)
+    print(kable(disp, digits = dp, caption = paste0(component, " (millions of votes)"),
+                col.names = c("Race", "Published inputs", "Mean of draws",
+                              "2.5th pct.", "97.5th pct.")))
+  }
+  invisible(results)
+}
+```
+
+Plot the LDD error
+
+```{r}
+# Dot = value at published inputs; bar = 2.5th to 97.5th percentile of the draws.
+# The Total row is the signed total.
+plot_ldd_error <- function(results, subtitle) {
+  plot_data <- results %>%
+    filter(Component == "LDD Error", Race != "Total (absolute)") %>%
+    # Order the groups as in the other figures, with "Total" at the bottom
+    mutate(Race = factor(Race, levels = rev(c("Black", "Hispanic", "Asian",
+                                              "White", "Other", "Total"))))
+
+  ggplot(plot_data, aes(x = Published, y = Race)) +
+    geom_vline(xintercept = 0, linewidth = 0.5, color = "black", linetype = "dashed") +
+    geom_segment(aes(x = Lower, xend = Upper, yend = Race),
+                 linewidth = 1.5, color = colors[1]) +
+    geom_point(size = 2.5, color = colors[6]) +
+    labs(
+      title = "Sampling Uncertainty in the LDD Error (2020 to 2024)",
+      subtitle = subtitle,
+      x = "LDD Error (Votes)",
+      y = "Demographic Group"
+    ) +
+    scale_x_continuous(labels = scales::comma, breaks = scales::breaks_width(500000)) +
+    theme_bw() +
+    theme(
+      plot.title = element_text(hjust = 0.5, size = 16, face = "bold"),
+      plot.subtitle = element_text(hjust = 0.5, size = 14),
+      axis.text.x = element_text(size = 10),
+      axis.text.y = element_text(size = 12),
+      axis.title.x = element_text(size = 12, margin = margin(t = 10)),
+      axis.title.y = element_text(size = 12, margin = margin(r = 10)),
+      panel.grid.major.x = element_line(color = "grey", linetype = "dashed"),
+      panel.grid.minor.x = element_blank(),
+      panel.grid.major.y = element_blank(),
+      panel.grid.minor.y = element_blank(),
+      plot.margin = margin(t = 5, r = 25, b = 5, l = 5)
+    )
+}
+```
+
+
+# Published Inputs
+
+```{r}
+# Decompose the published inputs, with no draws
+published_results <- decompose_inputs(
+  m_2020 = 2 * pew_2020$mean_dem - 1,
+  c_2020 = pew_2020$pr_x_turnout / sum(pew_2020$pr_x_turnout),
+  m_2024 = 2 * pew_2024$mean_dem - 1,
+  c_2024 = pew_2024$pr_x_turnout / sum(pew_2024$pr_x_turnout)
+)
+```
+
+## Value Checks
+
+### Effective sample sizes
+
+```{r}
+n_eff_table <- data.frame(Race = c(str_to_sentence(pew_2020$race), "Total"),
+                          n_eff_2020 = c(pew_2020$n_eff, sum(pew_2020$n_eff)),
+                          n_eff_2024 = c(pew_2024$n_eff, sum(pew_2024$n_eff)))
+kable(n_eff_table, digits = 0)
+
+stopifnot(all(abs(n_eff_table$n_eff_2020 - c(2964, 296, 267, 82, 94, 3703)) < 1),
+          all(abs(n_eff_table$n_eff_2024 - c(3323, 384, 342, 171, 146, 4366)) < 1))
+```
+
+### Values for tab_2020_2024_decomp.tex
+
+```{r}
+# The published inputs must reproduce the paper's 2020 to 2024 decomposition.
+# Expected values are in millions, in the table's sign convention (Calc - Actual).
+published_totals <- add_totals(cbind(draw = 0, published_results))
+kable(published_totals %>%
+        select(-draw) %>%
+        mutate(across(where(is.numeric), ~ round(. / 1e6, 2))))
+
+published_value <- function(race, component) {
+  published_totals[[component]][published_totals$Race == race] / 1e6
+}
+stopifnot(
+  abs(published_value("Total", "Rate") - -8.37) < 0.01,
+  abs(published_value("Total", "Mix") - -1.14) < 0.01,
+  abs(published_value("black", "LDD_Error") - -0.28) < 0.01,
+  abs(published_value("hispanic", "LDD_Error") - -0.04) < 0.01,
+  abs(published_value("asian", "LDD_Error") - -0.01) < 0.01,
+  abs(published_value("other", "LDD_Error") - 0.93) < 0.01,
+  abs(published_value("white", "LDD_Error") - 0.01) < 0.01,
+  abs(published_value("Total", "LDD_Error") - 0.60) < 0.01
+)
+```
+
+
+# Simulation
+
+```{r}
+# Run A: rates drawn, shares fixed
+draws_rates_only <- run_simulation(n_draws, vary_shares = FALSE)
+results_rates_only <- summarize_draws(draws_rates_only, published_results)
+
+# Run B: rates and shares drawn
+draws_rates_shares <- run_simulation(n_draws, vary_shares = TRUE)
+results_rates_shares <- summarize_draws(draws_rates_shares, published_results)
+```
+
+## Value Checks
+
+### Run A means
+
+```{r}
+# With shares fixed, everything is linear in the rates, so each mean should sit at its
+# published value up to simulation error (4 standard errors, plus 1 vote of rounding).
+# The absolute total is excluded: absolute values are not linear.
+mean_check <- results_rates_only %>%
+  filter(Race != "Total (absolute)") %>%
+  mutate(Difference = Mean - Published,
+         Allowed = 4 * SD / sqrt(n_draws) + 1,
+         Pass = abs(Difference) <= Allowed) %>%
+  select(Component, Race, Published, Mean, Difference, Allowed, Pass)
+kable(mean_check, digits = 0, format.args = list(big.mark = ","))
+stopifnot(all(mean_check$Pass))
+```
+
+### Run A ranges
+
+```{r}
+# Ranges expected in advance from the variance formulas (millions). The script stops
+# if any end point is more than 0.2 million votes away.
+range_check <- data.frame(
+  Component = c("RCVD Rate", "RCVD Composition", "RCVD Rate", "RCVD Rate", "RCVD Rate"),
+  Race = c("Total", "Total", "Hispanic", "Black", "White"),
+  Expected_Lower = c(-8.9, -1.7, -5.9, -4.9, -3.3),
+  Expected_Upper = c(-7.8, -0.6, -1.2, -0.1, 3.3)
+) %>%
+  left_join(results_rates_only %>%
+              mutate(across(c(Component, Race), as.character),
+                     Lower = Lower / 1e6, Upper = Upper / 1e6) %>%
+              select(Component, Race, Lower, Upper),
+            by = c("Component", "Race"))
+kable(range_check, digits = 2)
+stopifnot(abs(range_check$Lower - range_check$Expected_Lower) < 0.2,
+          abs(range_check$Upper - range_check$Expected_Upper) < 0.2)
+```
+
+### Draws beyond a 100-point margin
+
+```{r}
+# The normal draws are not bounded, so a lopsided group can land beyond a 100-point
+# margin. These draws are kept as they are; this reports how many there are.
+count_out_of_range <- function(draws, run) {
+  draws %>%
+    group_by(Race) %>%
+    summarise(Draws_2020 = sum(abs(margin_2020) > 1),
+              Draws_2024 = sum(abs(margin_2024) > 1)) %>%
+    mutate(Run = run, .before = 1)
+}
+out_of_range <- bind_rows(count_out_of_range(draws_rates_only, "A"),
+                          count_out_of_range(draws_rates_shares, "B"))
+kable(out_of_range)
+```
+
+
+# Results
+
+### Run A: rates drawn, shares fixed
+
+```{r, results = "asis"}
+show_results_millions(results_rates_only)
+```
+
+### Run B: rates and shares drawn
+
+```{r, results = "asis"}
+show_results_millions(results_rates_shares)
+```
+
+### Share of draws with negative total RCVD composition
+
+```{r}
+share_negative <- function(draws) {
+  totals <- add_totals(draws) %>% filter(Race == "Total")
+  mean(totals$Mix < 0)
+}
+negative_composition <- data.frame(
+  Run = c("A: rates drawn, shares fixed", "B: rates and shares drawn"),
+  Share_Negative = c(share_negative(draws_rates_only), share_negative(draws_rates_shares))
+)
+kable(negative_composition, digits = 4)
+```
+
+
+# Figures
+
+```{r}
+# Run A
+plot_ldd_error(results_rates_only, "Rates Drawn, Composition Fixed")
+
+ggsave("ldd_error_rates_only.png", width = 10, height = 6, dpi = 300)
+```
+
+```{r}
+# Run B
+plot_ldd_error(results_rates_shares, "Rates and Composition Drawn")
+
+ggsave("ldd_error_rates_shares.png", width = 10, height = 6, dpi = 300)
+```
+
+
+# Data write out
+
+```{r}
+# Data to write
+data_to_write <- list(published_results = published_results,
+                      results_rates_only = results_rates_only,
+                      results_rates_shares = results_rates_shares,
+                      negative_composition = negative_composition,
+                      out_of_range = out_of_range,
+                      n_eff_table = n_eff_table,
+                      draws_rates_only = draws_rates_only,
+                      draws_rates_shares = draws_rates_shares)
+
+saveRDS(data_to_write, "uncertainty_simulation.rds")
+```
