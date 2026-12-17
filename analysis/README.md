@@ -8,12 +8,13 @@ Paths are built with `here::here()` from the repository root, so scripts work wh
 |---|---|---|---|
 | 1 | `election_math_functions.Rmd` | `data/clean/` | `output/results/election_analysis.rds`; prints the values for the paper's tables |
 | 2 | `election_math_graphs.Rmd` | `output/results/election_analysis.rds` | 11 figures in `output/figures/` |
-| 3 | `uncertainty_simulation.Rmd` | `data/clean/` and the functions in step 1's script | `output/results/uncertainty_simulation.rds` and the two `ldd_error_*.png` figures |
+| 3 | `uncertainty_simulation.Rmd` | `data/clean/` | `output/results/uncertainty_simulation.rds` and the two `ldd_error_*.png` figures |
 
 Step 3 takes about three minutes and does not need steps 1 or 2 to be run first. `hispanic_four_year_growth_avg.Rmd` stands alone; it needs a Census API key and saves no files.
 
 ## Folders
 
+- `R/`: code shared by steps 1 and 3. `decomposition_functions.R` holds the vote table, LDD and RCVD functions; `pew_data.R` holds the vote totals and Pew data.
 - `data/raw/`: Pew validated voter tables as downloaded
 - `data/clean/`: CSV files the scripts read
 - `output/figures/`: current figures. `main.tex` uses these filenames, except `rate_mix_chart.png`, which is kept but not in the paper, and the two `ldd_error_*.png` figures.

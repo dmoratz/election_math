@@ -20,53 +20,12 @@ set.seed(3184)
 
 ```
 
-```{r load-functions}
-# ---------------------------------------------------------------------------
-# Load the existing decomposition functions from election_math_functions.Rmd.
-#
-# That script cannot be sourced directly: doing so would rerun every analysis and
-# overwrite election_analysis.rds. Instead, this reads the code in its chunks and
-# evaluates ONLY the definitions of the functions named below. Nothing is copied,
-# so any change to those functions carries through to this script.
-# ---------------------------------------------------------------------------
-load_functions <- function(file, function_names) {
-  lines <- readLines(file, warn = FALSE)
-
-  # Keep the lines that fall between the chunk fences
-  fence <- grepl("^```", lines)
-  in_chunk <- cumsum(fence) %% 2 == 1 & !fence
-  code <- parse(text = lines[in_chunk], keep.source = FALSE)
-
-  loaded <- character()
-  for (expr in code) {
-    is_definition <- is.call(expr) && identical(expr[[1]], as.name("<-")) &&
-      is.name(expr[[2]]) && is.call(expr[[3]]) &&
-      identical(expr[[3]][[1]], as.name("function"))
-    if (is_definition && as.character(expr[[2]]) %in% function_names) {
-      eval(expr, envir = globalenv())
-      loaded <- c(loaded, as.character(expr[[2]]))
-    }
-  }
-
-  # Each function must be found exactly once
-  stopifnot(identical(sort(loaded), sort(function_names)))
-  invisible(loaded)
-}
-
-load_functions(here::here("analysis", "election_math_functions.Rmd"),
-               c("generate_vote_columns", "create_margin_mix_table",
-                 "derivative_analysis", "rcv_analysis"))
+```{r}
+# The same vote table, LDD and RCVD functions used in election_math_functions.Rmd
+source(here::here("analysis", "R", "decomposition_functions.R"))
 ```
 
 ```{r}
-# Vote totals
-vote_dem_2020 <- 81283501
-vote_rep_2020 <- 74223975
-vote_total_2020 <- vote_dem_2020 + vote_rep_2020
-vote_dem_2024 <- 75017613
-vote_rep_2024 <- 77302580
-vote_total_2024 <- vote_dem_2024 + vote_rep_2024
-
 # Number of draws in each run
 n_draws <- 10000
 ```
@@ -80,61 +39,10 @@ colors[1] <- "#7B68EE"
 # Pew Data
 
 ```{r}
-# Same files, rows and columns as election_math_functions.Rmd, plus the margin of
-# error (moe) column. Pew's margins of error are 95% margins on a candidate's SHARE
-# within the group, in percentage points. They are not margins on Dem minus Rep.
-
-# Read Pew Data 2022
-pew_2022 <- read.csv(here::here("analysis", "data", "clean", "pew_2022_clean.csv"))
-
-# extract 2020
-pew_2020 <- data.frame(pew_2022[7:11,c("X",
-                                       "X2020.Biden.vote..official.result.51..",
-                                       "X2020.Trump.vote..official.result.47..",
-                                       "Group.as.a.share.of.all.2020.voters",
-                                       "X2020.Vote.choice.margin.of.error......at.95..CI.")])
-
-colnames(pew_2020) <- c("race","unweighted_dem","unweighted_rep","pr_x_turnout","moe")
-pew_2020$race <- c("white","black","hispanic","asian","other")
-
-# Convert to percentages
-pew_2020$unweighted_dem <- as.numeric(pew_2020$unweighted_dem)/100
-pew_2020$unweighted_rep <- as.numeric(pew_2020$unweighted_rep)/100
-pew_2020$pr_x_turnout <- as.numeric(pew_2020$pr_x_turnout)/100
-pew_2020$moe <- as.numeric(pew_2020$moe)
-
-# Normalize vote shares to be 1 (accounts for independent candidates)
-pew_2020$mean_dem <- (1/
-                        (pew_2020$unweighted_dem+pew_2020$unweighted_rep)
-                      )*pew_2020$unweighted_dem
-pew_2020$mean_rep <- (1/
-                        (pew_2020$unweighted_dem+pew_2020$unweighted_rep)
-                      )*pew_2020$unweighted_rep
-
-# Read Pew data 2024
-pew_2024 <- read.csv(here::here("analysis", "data", "clean", "pew_2024_clean.csv"))
-pew_2024 <- data.frame(pew_2024[7:11,c("X",
-                                "X2024.Harris.vote..official.result.48..",
-                                "X2024.Trump.vote..official.result.50..",
-                                "Group.as.a.share.of.all.2024.voters",
-                                "X2024.Vote.choice.margin.of.error......at.95..CI.")])
-
-colnames(pew_2024) <- c("race","unweighted_dem","unweighted_rep","pr_x_turnout","moe")
-pew_2024$race <- c("white","black","hispanic","asian","other")
-
-# Convert to percentages
-pew_2024$unweighted_dem <- as.numeric(pew_2024$unweighted_dem)/100
-pew_2024$unweighted_rep <- as.numeric(pew_2024$unweighted_rep)/100
-pew_2024$pr_x_turnout <- as.numeric(pew_2024$pr_x_turnout)/100
-pew_2024$moe <- as.numeric(pew_2024$moe)
-
-# Normalize vote shares to be 1 (accounts for independent candidates)
-pew_2024$mean_dem <- (1/
-                        (pew_2024$unweighted_dem+pew_2024$unweighted_rep)
-                      )*pew_2024$unweighted_dem
-pew_2024$mean_rep <- (1/
-                        (pew_2024$unweighted_dem+pew_2024$unweighted_rep)
-                      )*pew_2024$unweighted_rep
+# Vote totals and the same cleaned Pew data used in election_math_functions.Rmd,
+# including Pew's margins of error (moe). These are 95% margins on a candidate's
+# SHARE within the group, in percentage points. They are not margins on Dem minus Rep.
+source(here::here("analysis", "R", "pew_data.R"))
 ```
 
 ## Value Checks
